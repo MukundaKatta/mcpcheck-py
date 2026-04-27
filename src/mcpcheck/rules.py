@@ -187,9 +187,11 @@ def unknown_field_rule(ctx: RuleContext) -> List[Issue]:
 
 
 # Subset of the JS secret patterns -- the ones that reliably fire on env values.
+# Order matters: more-specific provider patterns (e.g. ``sk-ant-...``) come
+# before the generic OpenAI ``sk-...`` so an Anthropic key isn't mislabeled.
 _SECRET_PATTERNS: list[tuple[str, re.Pattern[str], Optional[re.Pattern[str]]]] = [
-    ("OpenAI API key", re.compile(r"^sk-(?:proj-|svcacct-|admin-|live-)?[A-Za-z0-9_-]{20,}$"), None),
     ("Anthropic API key", re.compile(r"^sk-ant-[A-Za-z0-9_-]{20,}$"), None),
+    ("OpenAI API key", re.compile(r"^sk-(?:proj-|svcacct-|admin-|live-)?[A-Za-z0-9_-]{20,}$"), None),
     ("Google AI API key", re.compile(r"^AIza[0-9A-Za-z_-]{30,}$"), None),
     ("GitHub personal token", re.compile(r"^(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}$"), None),
     ("GitHub fine-grained PAT", re.compile(r"^github_pat_[A-Za-z0-9_]{30,}$"), None),
