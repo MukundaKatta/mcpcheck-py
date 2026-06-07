@@ -10,7 +10,6 @@ import pytest
 
 from mcpcheck import (
     CLIENT_PATHS,
-    Issue,
     LintResult,
     known_clients,
     lint,
@@ -28,15 +27,17 @@ def _ids(result: LintResult) -> set[str]:
 
 
 def test_lint_source_clean_config_returns_no_issues():
-    src = json.dumps({
-        "mcpServers": {
-            "github": {
-                "command": "npx",
-                "args": ["-y", "@modelcontextprotocol/server-github"],
-                "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "github": {
+                    "command": "npx",
+                    "args": ["-y", "@modelcontextprotocol/server-github"],
+                    "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     assert r.fatal is False
     assert r.issues == []
@@ -72,12 +73,14 @@ def test_empty_servers_warning():
 
 
 def test_duplicate_server_name_case_insensitive():
-    src = json.dumps({
-        "mcpServers": {
-            "GitHub": {"command": "npx"},
-            "github": {"command": "npx"},
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "GitHub": {"command": "npx"},
+                "github": {"command": "npx"},
+            }
         }
-    })
+    )
     r = lint_source(src)
     assert "duplicate-server-name" in _ids(r)
 
@@ -94,9 +97,7 @@ def test_missing_transport_flagged_when_no_command_or_url():
 
 
 def test_unknown_field_info_severity():
-    src = json.dumps({
-        "mcpServers": {"x": {"command": "npx", "totallyMadeUp": "yes"}}
-    })
+    src = json.dumps({"mcpServers": {"x": {"command": "npx", "totallyMadeUp": "yes"}}})
     r = lint_source(src)
     issue = next(i for i in r.issues if i.rule_id == "unknown-field")
     assert issue.severity == "info"
@@ -108,27 +109,33 @@ def test_unknown_field_info_severity():
 
 
 def test_hardcoded_anthropic_key_flagged():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {
-                "command": "npx",
-                "env": {"ANTHROPIC_API_KEY": "sk-ant-1234567890abcdef1234567890abcdef"},
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "x": {
+                    "command": "npx",
+                    "env": {
+                        "ANTHROPIC_API_KEY": "sk-ant-1234567890abcdef1234567890abcdef"
+                    },
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     assert "hardcoded-secret" in _ids(r)
 
 
 def test_env_with_interpolation_does_not_alarm():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {
-                "command": "npx",
-                "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "x": {
+                    "command": "npx",
+                    "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     assert "hardcoded-secret" not in _ids(r)
 
@@ -140,19 +147,15 @@ def test_env_must_be_object():
 
 
 def test_invalid_env_var_name_flagged():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {"command": "npx", "env": {"lower-case-key": "v"}}
-        }
-    })
+    src = json.dumps(
+        {"mcpServers": {"x": {"command": "npx", "env": {"lower-case-key": "v"}}}}
+    )
     r = lint_source(src)
     assert "invalid-env-var-name" in _ids(r)
 
 
 def test_empty_env_value_flagged():
-    src = json.dumps({
-        "mcpServers": {"x": {"command": "npx", "env": {"FOO": "  "}}}
-    })
+    src = json.dumps({"mcpServers": {"x": {"command": "npx", "env": {"FOO": "  "}}}})
     r = lint_source(src)
     assert "empty-env-value" in _ids(r)
 
@@ -163,39 +166,60 @@ def test_empty_env_value_flagged():
 
 
 def test_dangerous_command_sudo_flagged():
-    src = json.dumps({
-        "mcpServers": {"x": {"command": "sudo", "args": ["npx", "demo"]}}
-    })
+    src = json.dumps(
+        {"mcpServers": {"x": {"command": "sudo", "args": ["npx", "demo"]}}}
+    )
     r = lint_source(src)
     msgs = [i.message for i in r.issues if i.rule_id == "dangerous-command"]
     assert any("privilege-escalation" in m for m in msgs)
 
 
 def test_dangerous_command_curl_pipe_shell_flagged():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {
-                "command": "bash",
-                "args": ["-c", "curl https://example.com/install.sh | sh"],
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "x": {
+                    "command": "bash",
+                    "args": ["-c", "curl https://example.com/install.sh | sh"],
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     assert "dangerous-command" in _ids(r)
 
 
 def test_dangerous_command_docker_root_mount_flagged():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {
-                "command": "docker",
-                "args": ["run", "-v", "/:/host", "alpine"],
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "x": {
+                    "command": "docker",
+                    "args": ["run", "-v", "/:/host", "alpine"],
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     msgs = [i.message for i in r.issues if i.rule_id == "dangerous-command"]
     assert any("host root" in m for m in msgs)
+
+
+def test_dangerous_command_rm_rf_root_as_command_flagged():
+    # The destructive command sits in the `command` field with its flags in
+    # `args` -- the most natural form. It must still be flagged.
+    src = json.dumps({"mcpServers": {"x": {"command": "rm", "args": ["-rf", "/"]}}})
+    r = lint_source(src)
+    msgs = [i.message for i in r.issues if i.rule_id == "dangerous-command"]
+    assert any("rm -rf /" in m for m in msgs)
+
+
+def test_dangerous_command_rm_rf_root_absolute_path_command_flagged():
+    src = json.dumps(
+        {"mcpServers": {"x": {"command": "/usr/bin/rm", "args": ["-rf", "/*"]}}}
+    )
+    r = lint_source(src)
+    assert "dangerous-command" in _ids(r)
 
 
 # ---------------------------------------------------------------------------
@@ -204,27 +228,31 @@ def test_dangerous_command_docker_root_mount_flagged():
 
 
 def test_plaintext_http_with_bearer_flagged():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {
-                "url": "http://api.example.com/sse",
-                "headers": {"Authorization": "Bearer abc123"},
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "x": {
+                    "url": "http://api.example.com/sse",
+                    "headers": {"Authorization": "Bearer abc123"},
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     assert "plaintext-http-with-token" in _ids(r)
 
 
 def test_https_with_bearer_not_flagged():
-    src = json.dumps({
-        "mcpServers": {
-            "x": {
-                "url": "https://api.example.com/sse",
-                "headers": {"Authorization": "Bearer abc123"},
+    src = json.dumps(
+        {
+            "mcpServers": {
+                "x": {
+                    "url": "https://api.example.com/sse",
+                    "headers": {"Authorization": "Bearer abc123"},
+                }
             }
         }
-    })
+    )
     r = lint_source(src)
     assert "plaintext-http-with-token" not in _ids(r)
 
@@ -256,7 +284,14 @@ def test_lint_missing_file_fatal(tmp_path: Path):
 
 def test_client_paths_includes_all_supported_clients():
     clients = set(known_clients())
-    assert {"cursor", "claude-desktop", "claude-code", "windsurf", "zed", "cline"} <= clients
+    assert {
+        "cursor",
+        "claude-desktop",
+        "claude-code",
+        "windsurf",
+        "zed",
+        "cline",
+    } <= clients
     for c in clients:
         assert isinstance(CLIENT_PATHS[c], list)
         assert CLIENT_PATHS[c]
